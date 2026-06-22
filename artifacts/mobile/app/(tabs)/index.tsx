@@ -12,12 +12,14 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import MapSection, { MapSectionHandle } from "@/components/MapSection";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useNetwork } from "@/contexts/NetworkContext";
-import { useTracking } from "@/contexts/TrackingContext";
+import { Coordinate, useTracking } from "@/contexts/TrackingContext";
 import { useColors } from "@/hooks/useColors";
 
 function ElapsedTimer({ startTime }: { startTime: number }) {
+  const colors = useColors();
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     const interval = setInterval(() => {
@@ -30,10 +32,19 @@ function ElapsedTimer({ startTime }: { startTime: number }) {
   const s = elapsed % 60;
   const pad = (n: number) => n.toString().padStart(2, "0");
   return (
-    <Text style={{ fontFamily: "Inter_700Bold", fontSize: 48, letterSpacing: -2 }}>
-      {h > 0 ? `${h}:` : ""}{pad(m)}:{pad(s)}
+    <Text style={[styles.timerText, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>
+      {h > 0 ? `${h}:` : ""}
+      {pad(m)}:{pad(s)}
     </Text>
   );
+}
+
+function formatLastSync(ts: number | null): string {
+  if (!ts) return "Never";
+  const diff = Math.floor((Date.now() - ts) / 1000);
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 export default function TrackingScreen() {
@@ -50,10 +61,17 @@ export default function TrackingScreen() {
     syncNow,
     startTracking,
     stopTracking,
+    getSessionCoordinates,
   } = useTracking();
 
-  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const mapRef = useRef<MapSectionHandle>(null);
   const glowAnim = useRef(new Animated.Value(0)).current;
+  const [routeCoords, setRouteCoords] = useState<{ latitude: number; longitude: number }[]>([]);
+
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const bottomPad = Platform.OS === "web" ? 34 : 0;
+
+  const glowOpacity = glowAnim.interpolate({ inputRange: [0, 1], outputRange: [0.3, 0.8] });
 
   useEffect(() => {
     if (isTracking) {
@@ -69,7 +87,28 @@ export default function TrackingScreen() {
     }
   }, [isTracking, glowAnim]);
 
-  const handleTrackingToggle = async () => {
+  useEffect(() => {
+    if (!activeSession) {
+      setRouteCoords([]);
+      return;
+    }
+    getSessionCoordinates(activeSession.id).then((coords: Coordinate[]) => {
+      setRouteCoords(coords.map((c) => ({ latitude: c.latitude, longitude: c.longitude })));
+    });
+  }, [activeSession]);
+
+  useEffect(() => {
+    if (!currentLocation) return;
+    const point = { latitude: currentLocation.latitude, longitude: currentLocation.longitude };
+    setRouteCoords((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.latitude === point.latitude && last.longitude === point.longitude) return prev;
+      return [...prev, point];
+    });
+    mapRef.current?.animateTo(currentLocation.latitude, currentLocation.longitude);
+  }, [currentLocation]);
+
+  const handleToggle = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     if (isTracking) {
       await stopTracking();
@@ -78,97 +117,83 @@ export default function TrackingScreen() {
     }
   };
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-
-  const glowOpacity = glowAnim.interpolate({ inputRange: [0, 1], outputRange: [0.3, 0.7] });
-
-  const formatLastSync = (ts: number | null) => {
-    if (!ts) return "Never";
-    const diff = Math.floor((Date.now() - ts) / 1000);
-    if (diff < 60) return `${diff}s ago`;
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  };
-
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={[styles.content, { paddingTop: topPad + 12 }]}
-        scrollEnabled={!isTracking}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header */}
-        <View style={styles.topRow}>
-          <View>
-            <Text style={[styles.appTitle, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>
-              TrackOps
-            </Text>
-            <Text style={[styles.appSubtitle, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-              Driver Command Center
-            </Text>
-          </View>
-          <StatusBadge />
-        </View>
+      {/* Map — fills top half */}
+      <View style={styles.mapContainer}>
+        <MapSection
+          ref={mapRef}
+          isTracking={isTracking}
+          routeCoords={routeCoords}
+          currentLocation={currentLocation}
+          glowOpacity={glowOpacity}
+          topPad={topPad}
+          statusBadge={<StatusBadge />}
+        />
+      </View>
 
-        {/* Main Tracking Card */}
-        <View style={[styles.trackCard, { backgroundColor: colors.card, borderColor: isTracking ? colors.primary + "40" : colors.border }]}>
+      {/* Bottom panel */}
+      <ScrollView
+        style={[styles.bottomPanel, { backgroundColor: colors.background }]}
+        contentContainerStyle={[styles.bottomContent, { paddingBottom: bottomPad + 16 }]}
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={!isTracking}
+      >
+        {/* Session card */}
+        <View
+          style={[
+            styles.sessionCard,
+            { backgroundColor: colors.card, borderColor: isTracking ? colors.primary + "40" : colors.border },
+          ]}
+        >
           {isTracking && (
             <Animated.View
-              style={[
-                styles.glowRing,
-                { borderColor: colors.primary, opacity: glowOpacity },
-              ]}
+              style={[styles.cardGlow, { borderColor: colors.primary, opacity: glowOpacity }]}
               pointerEvents="none"
             />
           )}
 
-          {/* Status indicator */}
-          <View style={styles.statusRow}>
-            <View style={[styles.liveDot, { backgroundColor: isTracking ? colors.primary : colors.muted }]}>
-              {isTracking && (
-                <Animated.View
-                  style={[styles.livePulse, { backgroundColor: colors.primary, opacity: glowOpacity }]}
-                />
-              )}
+          <View style={styles.sessionTop}>
+            <View style={styles.statusChip}>
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: isTracking ? colors.primary : colors.mutedForeground },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusLabel,
+                  {
+                    color: isTracking ? colors.primary : colors.mutedForeground,
+                    fontFamily: "Inter_600SemiBold",
+                  },
+                ]}
+              >
+                {isTracking ? "TRACKING ACTIVE" : "STANDBY"}
+              </Text>
             </View>
-            <Text style={[styles.statusText, { color: isTracking ? colors.primary : colors.mutedForeground, fontFamily: "Inter_600SemiBold" }]}>
-              {isTracking ? "TRACKING ACTIVE" : "STANDBY"}
-            </Text>
-          </View>
-
-          {/* Timer */}
-          <View style={styles.timerSection}>
-            {isTracking && activeSession ? (
-              <>
-                <Animated.Text
-                  style={[
-                    styles.timerLabel,
-                    { color: colors.mutedForeground, fontFamily: "Inter_500Medium" },
-                  ]}
-                >
-                  Session Duration
-                </Animated.Text>
-                <ElapsedTimer startTime={activeSession.startTime} />
-                <Text style={[styles.coordCount, { color: colors.primary, fontFamily: "Inter_600SemiBold" }]}>
-                  {activeSession.coordinateCount} coordinates recorded
-                </Text>
-              </>
-            ) : (
-              <>
-                <Text style={[styles.idleTitle, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-                  Ready to track
-                </Text>
-                <Text style={[styles.idleHint, { color: colors.mutedForeground + "80", fontFamily: "Inter_400Regular" }]}>
-                  Start a session to begin recording your route
-                </Text>
-              </>
+            {isTracking && activeSession && (
+              <Text style={[styles.coordCount, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+                {activeSession.coordinateCount} pts
+              </Text>
             )}
           </View>
 
-          {/* Big Action Button */}
+          {isTracking && activeSession ? (
+            <View style={styles.timerRow}>
+              <ElapsedTimer startTime={activeSession.startTime} />
+            </View>
+          ) : (
+            <Text
+              style={[styles.idleHint, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}
+            >
+              Start a session to record your route
+            </Text>
+          )}
+
           <Pressable
-            onPress={handleTrackingToggle}
+            onPress={handleToggle}
             style={({ pressed }) => [
               styles.actionBtn,
               {
@@ -180,37 +205,48 @@ export default function TrackingScreen() {
           >
             <Feather
               name={isTracking ? "square" : "navigation"}
-              size={22}
+              size={20}
               color={isTracking ? colors.destructiveForeground : colors.primaryForeground}
             />
-            <Text style={[
-              styles.actionBtnText,
-              { color: isTracking ? colors.destructiveForeground : colors.primaryForeground, fontFamily: "Inter_700Bold" },
-            ]}>
+            <Text
+              style={[
+                styles.actionBtnText,
+                {
+                  color: isTracking ? colors.destructiveForeground : colors.primaryForeground,
+                  fontFamily: "Inter_700Bold",
+                },
+              ]}
+            >
               {isTracking ? "Stop Session" : "Start Session"}
             </Text>
           </Pressable>
         </View>
 
-        {/* Current Location */}
+        {/* Current coordinates */}
         {currentLocation && (
           <View style={[styles.coordCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.coordHeader}>
-              <Feather name="crosshair" size={14} color={colors.primary} />
-              <Text style={[styles.coordTitle, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>
-                Last Position
+              <Feather name="crosshair" size={13} color={colors.primary} />
+              <Text
+                style={[styles.coordTitle, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}
+              >
+                LAST POSITION
               </Text>
             </View>
             <View style={styles.coordRow}>
               <View style={styles.coordItem}>
-                <Text style={[styles.coordLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>LAT</Text>
+                <Text style={[styles.coordLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+                  LAT
+                </Text>
                 <Text style={[styles.coordVal, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
                   {currentLocation.latitude.toFixed(6)}
                 </Text>
               </View>
               <View style={[styles.coordDivider, { backgroundColor: colors.border }]} />
               <View style={styles.coordItem}>
-                <Text style={[styles.coordLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>LNG</Text>
+                <Text style={[styles.coordLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
+                  LNG
+                </Text>
                 <Text style={[styles.coordVal, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
                   {currentLocation.longitude.toFixed(6)}
                 </Text>
@@ -219,7 +255,11 @@ export default function TrackingScreen() {
                 <>
                   <View style={[styles.coordDivider, { backgroundColor: colors.border }]} />
                   <View style={styles.coordItem}>
-                    <Text style={[styles.coordLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>ACC</Text>
+                    <Text
+                      style={[styles.coordLabel, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}
+                    >
+                      ACC
+                    </Text>
                     <Text style={[styles.coordVal, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
                       ±{currentLocation.accuracy.toFixed(0)}m
                     </Text>
@@ -230,12 +270,21 @@ export default function TrackingScreen() {
           </View>
         )}
 
-        {/* Sync Panel */}
+        {/* Sync row */}
         <View style={[styles.syncCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.syncRow}>
             <View style={styles.syncLeft}>
-              <View style={[styles.syncIcon, { backgroundColor: pendingSync > 0 ? colors.warning + "20" : colors.muted }]}>
-                <Feather name="upload-cloud" size={16} color={pendingSync > 0 ? colors.warning : colors.mutedForeground} />
+              <View
+                style={[
+                  styles.syncIcon,
+                  { backgroundColor: pendingSync > 0 ? colors.warning + "20" : colors.muted },
+                ]}
+              >
+                <Feather
+                  name="upload-cloud"
+                  size={15}
+                  color={pendingSync > 0 ? colors.warning : colors.mutedForeground}
+                />
               </View>
               <View>
                 <Text style={[styles.syncTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
@@ -252,7 +301,8 @@ export default function TrackingScreen() {
               style={({ pressed }) => [
                 styles.syncBtn,
                 {
-                  backgroundColor: (isSyncing || pendingSync === 0 || !isConnected) ? colors.muted : colors.primary,
+                  backgroundColor:
+                    isSyncing || pendingSync === 0 || !isConnected ? colors.muted : colors.primary,
                   opacity: pressed ? 0.8 : 1,
                 },
               ]}
@@ -262,20 +312,26 @@ export default function TrackingScreen() {
               ) : (
                 <Feather
                   name="refresh-cw"
-                  size={15}
-                  color={(pendingSync === 0 || !isConnected) ? colors.mutedForeground : colors.primaryForeground}
+                  size={14}
+                  color={
+                    pendingSync === 0 || !isConnected ? colors.mutedForeground : colors.primaryForeground
+                  }
                 />
               )}
             </Pressable>
           </View>
         </View>
 
-        {/* Network Warning */}
         {!isConnected && pendingSync > 0 && (
-          <View style={[styles.warnBanner, { backgroundColor: colors.warning + "15", borderColor: colors.warning + "40" }]}>
-            <Feather name="wifi-off" size={14} color={colors.warning} />
+          <View
+            style={[
+              styles.warnBanner,
+              { backgroundColor: colors.warning + "15", borderColor: colors.warning + "40" },
+            ]}
+          >
+            <Feather name="wifi-off" size={13} color={colors.warning} />
             <Text style={[styles.warnText, { color: colors.warning, fontFamily: "Inter_500Medium" }]}>
-              Offline — {pendingSync} coordinates queued locally
+              Offline — {pendingSync} pts queued locally
             </Text>
           </View>
         )}
@@ -286,127 +342,67 @@ export default function TrackingScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 32 },
-  topRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 20,
-  },
-  appTitle: { fontSize: 22 },
-  appSubtitle: { fontSize: 12, marginTop: 2 },
-  trackCard: {
-    borderRadius: 16,
+  mapContainer: { flex: 1 },
+  bottomPanel: { maxHeight: 340 },
+  bottomContent: { paddingHorizontal: 16, paddingTop: 14, gap: 10 },
+  sessionCard: {
+    borderRadius: 14,
     borderWidth: 1,
-    padding: 20,
-    marginBottom: 14,
+    padding: 16,
     overflow: "hidden",
     position: "relative",
   },
-  glowRing: {
+  cardGlow: {
     position: "absolute",
     inset: -2,
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 2,
   },
-  statusRow: {
+  sessionTop: {
     flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    gap: 8,
-    marginBottom: 20,
+    marginBottom: 10,
   },
-  liveDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    position: "relative",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  livePulse: {
-    position: "absolute",
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-  },
-  statusText: { fontSize: 11, letterSpacing: 1.2 },
-  timerSection: {
-    alignItems: "center",
-    paddingVertical: 20,
-    gap: 6,
-  },
-  timerLabel: { fontSize: 12, letterSpacing: 0.5 },
-  coordCount: { fontSize: 13, marginTop: 4 },
-  idleTitle: { fontSize: 16, marginBottom: 4 },
-  idleHint: { fontSize: 13, textAlign: "center" },
+  statusChip: { flexDirection: "row", alignItems: "center", gap: 7 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  statusLabel: { fontSize: 11, letterSpacing: 1 },
+  coordCount: { fontSize: 12 },
+  timerRow: { alignItems: "center", paddingVertical: 4 },
+  timerText: { fontSize: 44, letterSpacing: -2 },
+  idleHint: { fontSize: 13, textAlign: "center", paddingVertical: 8 },
   actionBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    padding: 16,
-    borderRadius: 12,
-    marginTop: 4,
-  },
-  actionBtnText: { fontSize: 16 },
-  coordCard: {
-    borderRadius: 12,
-    borderWidth: 1,
     padding: 14,
-    marginBottom: 14,
+    borderRadius: 11,
+    marginTop: 8,
   },
-  coordHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 12,
-  },
-  coordTitle: { fontSize: 12, letterSpacing: 0.5 },
-  coordRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 0,
-  },
+  actionBtnText: { fontSize: 15 },
+  coordCard: { borderRadius: 12, borderWidth: 1, padding: 12 },
+  coordHeader: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },
+  coordTitle: { fontSize: 11, letterSpacing: 0.8 },
+  coordRow: { flexDirection: "row", alignItems: "center" },
   coordItem: { flex: 1, alignItems: "center" },
   coordLabel: { fontSize: 10, letterSpacing: 1, marginBottom: 2 },
-  coordVal: { fontSize: 13 },
-  coordDivider: { width: 1, height: 30, marginHorizontal: 4 },
-  syncCard: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 14,
-    marginBottom: 14,
-  },
-  syncRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  syncLeft: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
-  syncIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  syncTitle: { fontSize: 14 },
-  syncSub: { fontSize: 12, marginTop: 1 },
-  syncBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  coordVal: { fontSize: 12 },
+  coordDivider: { width: 1, height: 26, marginHorizontal: 4 },
+  syncCard: { borderRadius: 12, borderWidth: 1, padding: 12 },
+  syncRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  syncLeft: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1 },
+  syncIcon: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  syncTitle: { fontSize: 13 },
+  syncSub: { fontSize: 11, marginTop: 1 },
+  syncBtn: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   warnBanner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    padding: 12,
-    borderRadius: 10,
+    gap: 7,
+    padding: 10,
+    borderRadius: 9,
     borderWidth: 1,
-    marginBottom: 14,
   },
-  warnText: { fontSize: 13, flex: 1 },
+  warnText: { fontSize: 12, flex: 1 },
 });
