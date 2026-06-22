@@ -17,7 +17,7 @@ import { useColors } from "@/hooks/useColors";
 export default function HistoryScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { sessions, clearHistory, pendingSync } = useTracking();
+  const { sessions, clearHistory, pendingSync, stopTracking } = useTracking();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
@@ -33,6 +33,31 @@ export default function HistoryScreen() {
         [
           { text: "Cancelar", style: "cancel" },
           { text: "Borrar todo", style: "destructive", onPress: clearHistory },
+        ]
+      );
+    }
+  };
+
+  const handleStop = () => {
+    if (Platform.OS === "web") {
+      if (window.confirm("¿Finalizar la sesión activa?")) {
+        stopTracking();
+        setExpandedId(null);
+      }
+    } else {
+      Alert.alert(
+        "Finalizar Sesión",
+        "¿Deseas detener el seguimiento y cerrar la sesión activa?",
+        [
+          { text: "Cancelar", style: "cancel" },
+          {
+            text: "Finalizar",
+            style: "destructive",
+            onPress: () => {
+              stopTracking();
+              setExpandedId(null);
+            },
+          },
         ]
       );
     }
@@ -112,7 +137,9 @@ export default function HistoryScreen() {
         renderItem={({ item }) => (
           <SessionCard
             session={item}
+            isExpanded={expandedId === item.id}
             onPress={() => setExpandedId(expandedId === item.id ? null : item.id)}
+            onStop={!item.endTime ? handleStop : undefined}
           />
         )}
         contentContainerStyle={[
