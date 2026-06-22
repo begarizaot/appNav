@@ -1,7 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
-import * as TaskManager from "expo-task-manager";
 import React, {
   createContext,
   useCallback,
@@ -12,6 +11,7 @@ import React, {
 } from "react";
 import { Platform } from "react-native";
 import { LOCATION_TASK_NAME, STORAGE_KEYS } from "@/constants/taskKeys";
+import { TaskManager } from "@/hooks/useTaskManager";
 
 export interface Coordinate {
   id: string;
