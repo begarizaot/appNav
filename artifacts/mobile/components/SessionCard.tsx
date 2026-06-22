@@ -31,8 +31,8 @@ function formatDate(timestamp: number): string {
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  if (date.toDateString() === today.toDateString()) return "Hoy";
+  if (date.toDateString() === yesterday.toDateString()) return "Ayer";
   return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
@@ -57,7 +57,7 @@ export function SessionCard({ session, onPress }: SessionCardProps) {
             </Text>
             <Text style={[styles.time, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
               {formatTime(session.startTime)}
-              {session.endTime ? ` – ${formatTime(session.endTime)}` : "  · Active"}
+              {session.endTime ? ` – ${formatTime(session.endTime)}` : "  · Activa"}
             </Text>
           </View>
         </View>
@@ -75,7 +75,7 @@ export function SessionCard({ session, onPress }: SessionCardProps) {
               color: isActive ? colors.primary : session.synced ? colors.success : colors.warning,
               fontFamily: "Inter_500Medium",
             }]}>
-              {isActive ? "Live" : session.synced ? "Synced" : "Pending"}
+              {isActive ? "En vivo" : session.synced ? "Sincronizado" : "Pendiente"}
             </Text>
           </View>
         </View>

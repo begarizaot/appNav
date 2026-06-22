@@ -48,10 +48,10 @@ function ElapsedTimer({ startTime }: { startTime: number }) {
 }
 
 function formatLastSync(ts: number | null): string {
-  if (!ts) return "Never";
+  if (!ts) return "Nunca";
   const diff = Math.floor((Date.now() - ts) / 1000);
-  if (diff < 60) return `${diff}s ago`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 60) return `hace ${diff}s`;
+  if (diff < 3600) return `hace ${Math.floor(diff / 60)}m`;
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
@@ -183,7 +183,7 @@ export default function TrackingScreen() {
                   },
                 ]}
               >
-                {isTracking ? "TRACKING ACTIVE" : "STANDBY"}
+                {isTracking ? "EN SEGUIMIENTO" : "EN ESPERA"}
               </Text>
             </View>
             {isTracking && activeSession && (
@@ -203,7 +203,7 @@ export default function TrackingScreen() {
             <Text
               style={[styles.idleHint, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}
             >
-              Start a session to record your route
+              Inicia una sesión para registrar tu ruta
             </Text>
           )}
 
@@ -232,7 +232,7 @@ export default function TrackingScreen() {
                 },
               ]}
             >
-              {isTracking ? "Stop Session" : "Start Session"}
+              {isTracking ? "Finalizar Sesión" : "Iniciar Sesión"}
             </Text>
           </Pressable>
         </View>
@@ -245,7 +245,7 @@ export default function TrackingScreen() {
               <Text
                 style={[styles.cardHeaderLabel, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}
               >
-                LAST POSITION
+                ÚLTIMA POSICIÓN
               </Text>
             </View>
             <View style={styles.coordRow}>
@@ -303,12 +303,12 @@ export default function TrackingScreen() {
               </View>
               <View>
                 <Text style={[styles.syncTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
-                  {pendingSync > 0 ? `${pendingSync} pending` : "All synced"}
+                  {pendingSync > 0 ? `${pendingSync} pendientes` : "Todo sincronizado"}
                 </Text>
                 <Text
                   style={[styles.syncSub, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}
                 >
-                  Last sync: {formatLastSync(lastSyncTime)}
+                  Última sync: {formatLastSync(lastSyncTime)}
                 </Text>
               </View>
             </View>
@@ -348,7 +348,7 @@ export default function TrackingScreen() {
           >
             <Feather name="wifi-off" size={13} color={colors.warning} />
             <Text style={[styles.warnText, { color: colors.warning, fontFamily: "Inter_500Medium" }]}>
-              Offline — {pendingSync} pts queued locally
+              Sin conexión — {pendingSync} pts guardados localmente
             </Text>
           </View>
         )}

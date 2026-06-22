@@ -31,7 +31,7 @@ export function StatusBadge() {
         ]}
       />
       <Text style={[styles.label, { color: isConnected ? colors.mutedForeground : colors.destructive, fontFamily: "Inter_500Medium" }]}>
-        {isConnected ? "Online" : "Offline"}
+        {isConnected ? "En línea" : "Sin conexión"}
       </Text>
     </View>
   );

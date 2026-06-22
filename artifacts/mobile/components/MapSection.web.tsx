@@ -31,7 +31,7 @@ const MapSection = forwardRef<MapSectionHandle, MapSectionProps>(
               TrackOps
             </Text>
             <Text style={[styles.subtitle, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-              Driver Command Center
+              Centro de Control
             </Text>
           </View>
           {statusBadge}
@@ -42,7 +42,7 @@ const MapSection = forwardRef<MapSectionHandle, MapSectionProps>(
             <Feather name="map" size={28} color={colors.mutedForeground} />
           </View>
           <Text style={[styles.hint, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-            Map view available on device
+            Mapa disponible en el dispositivo
           </Text>
           {currentLocation && (
             <View style={[styles.coordChip, { backgroundColor: colors.muted, borderColor: colors.border }]}>
@@ -54,7 +54,7 @@ const MapSection = forwardRef<MapSectionHandle, MapSectionProps>(
           )}
           {routeCoords.length > 0 && (
             <Text style={[styles.ptCount, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-              {routeCoords.length} points recorded
+              {routeCoords.length} puntos registrados
             </Text>
           )}
         </View>

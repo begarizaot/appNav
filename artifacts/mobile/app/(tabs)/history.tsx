@@ -23,16 +23,16 @@ export default function HistoryScreen() {
 
   const handleClear = () => {
     if (Platform.OS === "web") {
-      if (window.confirm("Clear all session history? This cannot be undone.")) {
+      if (window.confirm("¿Borrar todo el historial? Esta acción no se puede deshacer.")) {
         clearHistory();
       }
     } else {
       Alert.alert(
-        "Clear History",
-        "Delete all session history? This cannot be undone.",
+        "Borrar Historial",
+        "¿Eliminar todo el historial de sesiones? Esta acción no se puede deshacer.",
         [
-          { text: "Cancel", style: "cancel" },
-          { text: "Clear All", style: "destructive", onPress: clearHistory },
+          { text: "Cancelar", style: "cancel" },
+          { text: "Borrar todo", style: "destructive", onPress: clearHistory },
         ]
       );
     }
@@ -47,10 +47,10 @@ export default function HistoryScreen() {
       <View style={[styles.header, { paddingTop: topPad + 12, borderBottomColor: colors.border, backgroundColor: colors.background }]}>
         <View>
           <Text style={[styles.title, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>
-            Session History
+            Historial
           </Text>
           <Text style={[styles.subtitle, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-            {sessions.length} session{sessions.length !== 1 ? "s" : ""}
+            {sessions.length} sesión{sessions.length !== 1 ? "es" : ""}
             {totalPoints > 0 ? ` · ${totalPoints} pts` : ""}
           </Text>
         </View>
@@ -81,7 +81,7 @@ export default function HistoryScreen() {
               {syncedSessions}
             </Text>
             <Text style={[styles.statLbl, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-              Synced
+              Sincronizados
             </Text>
           </View>
           <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
@@ -90,7 +90,7 @@ export default function HistoryScreen() {
               {pendingSync}
             </Text>
             <Text style={[styles.statLbl, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-              Pending
+              Pendientes
             </Text>
           </View>
           <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
@@ -99,7 +99,7 @@ export default function HistoryScreen() {
               {totalPoints}
             </Text>
             <Text style={[styles.statLbl, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-              Points
+              Puntos
             </Text>
           </View>
         </View>
@@ -128,10 +128,10 @@ export default function HistoryScreen() {
               <Feather name="map" size={28} color={colors.mutedForeground} />
             </View>
             <Text style={[styles.emptyTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
-              No sessions yet
+              Sin sesiones aún
             </Text>
             <Text style={[styles.emptyText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-              Start tracking to record your first session
+              Inicia el seguimiento para registrar tu primera sesión
             </Text>
           </View>
         }

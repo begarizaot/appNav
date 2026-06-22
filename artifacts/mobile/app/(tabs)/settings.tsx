@@ -77,7 +77,7 @@ export default function SettingsScreen() {
   };
 
   const formatLastSync = (ts: number | null) => {
-    if (!ts) return "Never synced";
+    if (!ts) return "Sin sincronizar";
     return new Date(ts).toLocaleString([], {
       month: "short",
       day: "numeric",
@@ -87,11 +87,11 @@ export default function SettingsScreen() {
   };
 
   const bgStatus = () => {
-    if (Platform.OS === "web") return { label: "Not available on web", color: colors.mutedForeground };
-    if (isTracking && backgroundTracking) return { label: "Active", color: colors.primary };
-    if (hasBackgroundPermission === true) return { label: "Permission granted", color: colors.success };
-    if (hasBackgroundPermission === false) return { label: "Permission denied", color: colors.warning };
-    return { label: "Not requested yet", color: colors.mutedForeground };
+    if (Platform.OS === "web") return { label: "No disponible en web", color: colors.mutedForeground };
+    if (isTracking && backgroundTracking) return { label: "Activo", color: colors.primary };
+    if (hasBackgroundPermission === true) return { label: "Permiso concedido", color: colors.success };
+    if (hasBackgroundPermission === false) return { label: "Permiso denegado", color: colors.warning };
+    return { label: "Aún no solicitado", color: colors.mutedForeground };
   };
 
   const bg = bgStatus();
@@ -103,10 +103,10 @@ export default function SettingsScreen() {
         <View style={[styles.header, { paddingTop: topPad + 12, borderBottomColor: colors.border }]}>
           <View>
             <Text style={[styles.title, { color: colors.foreground, fontFamily: "Inter_700Bold" }]}>
-              Settings
+              Configuración
             </Text>
             <Text style={[styles.subtitle, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-              Driver profile &amp; preferences
+              Perfil y preferencias
             </Text>
           </View>
           <StatusBadge />
@@ -118,7 +118,7 @@ export default function SettingsScreen() {
         >
           {/* Driver Profile */}
           <Text style={[styles.sectionTitle, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>
-            DRIVER PROFILE
+            PERFIL DEL CONDUCTOR
           </Text>
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.profileRow}>
@@ -143,7 +143,7 @@ export default function SettingsScreen() {
                       {driverName}
                     </Text>
                     <Text style={[styles.editHint, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-                      Tap to edit
+                      Toca para editar
                     </Text>
                   </Pressable>
                 )}
@@ -165,7 +165,7 @@ export default function SettingsScreen() {
 
           {/* Background Location */}
           <Text style={[styles.sectionTitle, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>
-            BACKGROUND TRACKING
+            SEGUIMIENTO EN SEGUNDO PLANO
           </Text>
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             {/* Status row */}
@@ -181,7 +181,7 @@ export default function SettingsScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.bgTitle, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
-                  Background Location
+                  Ubicación en Segundo Plano
                 </Text>
                 <View style={styles.bgStatusChip}>
                   <View style={[styles.bgDot, { backgroundColor: bg.color }]} />
@@ -192,19 +192,19 @@ export default function SettingsScreen() {
               </View>
             </View>
 
-            <SettingRow icon="cpu" label="Mode" value={
-              Platform.OS === "web" ? "Browser geolocation" :
-              isTracking && backgroundTracking ? "Background + Foreground" :
-              "Foreground only"
+            <SettingRow icon="cpu" label="Modo" value={
+              Platform.OS === "web" ? "Geolocalización del navegador" :
+              isTracking && backgroundTracking ? "Segundo plano + Primer plano" :
+              "Solo primer plano"
             } />
-            <SettingRow icon="clock" label="Update interval" value="Every 5 seconds / 10m" />
-            <SettingRow icon="zap" label="Accuracy" value="High (GPS)" last />
+            <SettingRow icon="clock" label="Intervalo de actualización" value="Cada 5 segundos / 10m" />
+            <SettingRow icon="zap" label="Precisión" value="Alta (GPS)" last />
 
             {/* Info box */}
             <View style={[styles.infoBox, { backgroundColor: colors.primary + "10", borderColor: colors.primary + "30" }]}>
               <Feather name="info" size={13} color={colors.primary} style={{ marginTop: 1 }} />
               <Text style={[styles.infoText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-                Background tracking activates automatically when you start a session and the OS grants permission. On iOS, look for the blue location indicator bar when active.
+                El seguimiento en segundo plano se activa automáticamente al iniciar una sesión si el SO lo permite. En iOS, busca la barra azul de ubicación cuando esté activo.
               </Text>
             </View>
 
@@ -212,7 +212,7 @@ export default function SettingsScreen() {
               <View style={[styles.devBuildBox, { backgroundColor: colors.warning + "10", borderColor: colors.warning + "30" }]}>
                 <Feather name="alert-triangle" size={13} color={colors.warning} style={{ marginTop: 1 }} />
                 <Text style={[styles.infoText, { color: colors.mutedForeground, fontFamily: "Inter_400Regular" }]}>
-                  Background location requires a <Text style={{ color: colors.warning, fontFamily: "Inter_600SemiBold" }}>development build</Text> — it does not work in Expo Go. Foreground tracking works in Expo Go.
+                  La ubicación en segundo plano requiere una <Text style={{ color: colors.warning, fontFamily: "Inter_600SemiBold" }}>build de desarrollo</Text> — no funciona en Expo Go. El seguimiento en primer plano sí funciona en Expo Go.
                 </Text>
               </View>
             )}
@@ -220,12 +220,12 @@ export default function SettingsScreen() {
 
           {/* Sync */}
           <Text style={[styles.sectionTitle, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>
-            SYNC
+            SINCRONIZACIÓN
           </Text>
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <SettingRow icon="wifi" label="Connection" value={isConnected ? "Online" : "Offline"} color={isConnected ? colors.primary : colors.destructive} />
-            <SettingRow icon="clock" label="Last Sync" value={formatLastSync(lastSyncTime)} />
-            <SettingRow icon="upload-cloud" label="Pending Points" value={pendingSync.toString()} color={pendingSync > 0 ? colors.warning : undefined} last />
+            <SettingRow icon="wifi" label="Conexión" value={isConnected ? "En línea" : "Sin conexión"} color={isConnected ? colors.primary : colors.destructive} />
+            <SettingRow icon="clock" label="Última Sync" value={formatLastSync(lastSyncTime)} />
+            <SettingRow icon="upload-cloud" label="Puntos Pendientes" value={pendingSync.toString()} color={pendingSync > 0 ? colors.warning : undefined} last />
 
             <Pressable
               onPress={syncNow}
@@ -247,26 +247,26 @@ export default function SettingsScreen() {
                 color: (pendingSync === 0 || !isConnected) ? colors.mutedForeground : colors.primaryForeground,
                 fontFamily: "Inter_600SemiBold",
               }]}>
-                {isSyncing ? "Syncing…" : pendingSync === 0 ? "Already synced" : `Sync ${pendingSync} points now`}
+                {isSyncing ? "Sincronizando…" : pendingSync === 0 ? "Todo sincronizado" : `Sincronizar ${pendingSync} puntos ahora`}
               </Text>
             </Pressable>
           </View>
 
           {/* About */}
           <Text style={[styles.sectionTitle, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>
-            ABOUT
+            ACERCA DE
           </Text>
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <SettingRow icon="radio" label="App" value="TrackOps" />
-            <SettingRow icon="tag" label="Version" value="1.0.0" />
-            <SettingRow icon="database" label="Storage" value="Local (AsyncStorage)" last />
+            <SettingRow icon="radio" label="Aplicación" value="TrackOps" />
+            <SettingRow icon="tag" label="Versión" value="1.0.0" />
+            <SettingRow icon="database" label="Almacenamiento" value="Local (AsyncStorage)" last />
           </View>
 
           {!isConnected && (
             <View style={[styles.offlineBox, { backgroundColor: colors.warning + "15", borderColor: colors.warning + "40" }]}>
               <Feather name="wifi-off" size={14} color={colors.warning} />
               <Text style={[styles.infoText, { color: colors.warning, fontFamily: "Inter_400Regular" }]}>
-                Offline — coordinates are stored locally and will sync automatically when reconnected.
+                Sin conexión — las coordenadas se guardan localmente y se sincronizarán automáticamente al reconectarse.
               </Text>
             </View>
           )}
