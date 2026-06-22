@@ -9,6 +9,7 @@ export interface MapSectionHandle {
 
 export interface MapSectionProps {
   isTracking: boolean;
+  backgroundTracking: boolean;
   routeCoords: { latitude: number; longitude: number }[];
   currentLocation: { latitude: number; longitude: number; accuracy: number | null } | null;
   glowOpacity: any;

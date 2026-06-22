@@ -10,6 +10,7 @@ export interface MapSectionHandle {
 
 export interface MapSectionProps {
   isTracking: boolean;
+  backgroundTracking: boolean;
   routeCoords: { latitude: number; longitude: number }[];
   currentLocation: { latitude: number; longitude: number; accuracy: number | null } | null;
   glowOpacity: Animated.AnimatedInterpolation<string | number>;
@@ -33,7 +34,7 @@ const darkMapStyle = [
 ];
 
 const MapSection = forwardRef<MapSectionHandle, MapSectionProps>(
-  ({ isTracking, routeCoords, currentLocation, glowOpacity, topPad, statusBadge }, ref) => {
+  ({ isTracking, backgroundTracking, routeCoords, currentLocation, glowOpacity, topPad, statusBadge }, ref) => {
     const colors = useColors();
     const mapRef = useRef<MapView>(null);
 
@@ -93,12 +94,26 @@ const MapSection = forwardRef<MapSectionHandle, MapSectionProps>(
           {statusBadge}
         </View>
 
-        {/* LIVE badge */}
+        {/* LIVE / Background badge */}
         {isTracking && (
-          <Animated.View style={[styles.liveBadge, { backgroundColor: colors.primary + "E6", opacity: glowOpacity }]}>
-            <View style={styles.liveDot} />
-            <Text style={[styles.liveText, { color: colors.primaryForeground, fontFamily: "Inter_700Bold" }]}>
-              LIVE
+          <Animated.View style={[
+            styles.liveBadge,
+            {
+              backgroundColor: backgroundTracking ? colors.primary + "E6" : "#2D3154E6",
+              borderColor: backgroundTracking ? "transparent" : colors.border,
+              opacity: glowOpacity,
+            },
+          ]}>
+            <Feather
+              name={backgroundTracking ? "radio" : "navigation"}
+              size={11}
+              color={backgroundTracking ? colors.primaryForeground : colors.primary}
+            />
+            <Text style={[styles.liveText, {
+              color: backgroundTracking ? colors.primaryForeground : colors.primary,
+              fontFamily: "Inter_700Bold",
+            }]}>
+              {backgroundTracking ? "BACKGROUND" : "LIVE"}
             </Text>
           </Animated.View>
         )}
@@ -155,8 +170,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 20,
+    borderWidth: 1,
   },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#0E1F17" },
   liveText: { fontSize: 11, letterSpacing: 1 },
   statsChip: {
     position: "absolute",

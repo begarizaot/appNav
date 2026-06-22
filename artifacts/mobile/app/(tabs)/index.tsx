@@ -53,6 +53,7 @@ export default function TrackingScreen() {
   const { isConnected } = useNetwork();
   const {
     isTracking,
+    backgroundTracking,
     activeSession,
     currentLocation,
     pendingSync,
@@ -124,6 +125,7 @@ export default function TrackingScreen() {
         <MapSection
           ref={mapRef}
           isTracking={isTracking}
+          backgroundTracking={backgroundTracking}
           routeCoords={routeCoords}
           currentLocation={currentLocation}
           glowOpacity={glowOpacity}

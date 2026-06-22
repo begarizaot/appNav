@@ -15,12 +15,21 @@
     },
     "ios": {
       "supportsTablet": false,
+      "backgroundModes": ["location"],
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "TrackOps needs your location to record your driving route."
+        "NSLocationWhenInUseUsageDescription": "TrackOps needs your location to record your driving route.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "TrackOps uses your location in the background to keep recording your route even when the app is minimized.",
+        "NSLocationAlwaysUsageDescription": "TrackOps uses your location in the background to keep recording your route even when the app is minimized."
       }
     },
     "android": {
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION"
+      ]
     },
     "web": {
       "favicon": "./assets/images/icon.png"
@@ -33,7 +42,15 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "TrackOps uses your location in the background to keep recording your route even when the app is minimized.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

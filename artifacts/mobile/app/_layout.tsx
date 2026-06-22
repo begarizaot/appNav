@@ -17,6 +17,9 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { NetworkProvider } from "@/contexts/NetworkContext";
 import { TrackingProvider } from "@/contexts/TrackingContext";
 
+// Register background task at module load time
+import "@/tasks/locationTask";
+
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();

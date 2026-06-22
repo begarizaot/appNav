@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
+import * as TaskManager from "expo-task-manager";
 import React, {
   createContext,
   useCallback,
@@ -10,6 +11,7 @@ import React, {
   useState,
 } from "react";
 import { Platform } from "react-native";
+import { LOCATION_TASK_NAME, STORAGE_KEYS } from "@/constants/taskKeys";
 
 export interface Coordinate {
   id: string;
@@ -32,6 +34,8 @@ export interface Session {
 
 interface TrackingContextType {
   isTracking: boolean;
+  backgroundTracking: boolean;
+  hasBackgroundPermission: boolean | null;
   activeSession: Session | null;
   currentLocation: Coordinate | null;
   sessions: Session[];
@@ -49,10 +53,6 @@ interface TrackingContextType {
 
 const TrackingContext = createContext<TrackingContextType | null>(null);
 
-const SESSIONS_KEY = "driver_sessions";
-const COORDINATES_KEY = "driver_coordinates";
-const SETTINGS_KEY = "driver_settings";
-const LAST_SYNC_KEY = "driver_last_sync";
 const SERVER_URL = process.env.EXPO_PUBLIC_DOMAIN
   ? `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/locations`
   : "/api/locations";
@@ -63,6 +63,8 @@ function generateId(): string {
 
 export function TrackingProvider({ children }: { children: React.ReactNode }) {
   const [isTracking, setIsTracking] = useState(false);
+  const [backgroundTracking, setBackgroundTracking] = useState(false);
+  const [hasBackgroundPermission, setHasBackgroundPermission] = useState<boolean | null>(null);
   const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [currentLocation, setCurrentLocation] = useState<Coordinate | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -71,7 +73,8 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
   const [lastSyncTime, setLastSyncTime] = useState<number | null>(null);
   const [driverName, setDriverNameState] = useState("Driver");
 
-  const locationSubscription = useRef<Location.LocationSubscription | null>(null);
+  const fgSubscription = useRef<Location.LocationSubscription | null>(null);
+  const pollInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   const activeSessionRef = useRef<Session | null>(null);
 
   useEffect(() => {
@@ -80,14 +83,28 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     loadData();
+    checkBackgroundPermission();
   }, []);
+
+  async function checkBackgroundPermission() {
+    if (Platform.OS === "web") {
+      setHasBackgroundPermission(false);
+      return;
+    }
+    try {
+      const { status } = await Location.getBackgroundPermissionsAsync();
+      setHasBackgroundPermission(status === "granted");
+    } catch (_) {
+      setHasBackgroundPermission(false);
+    }
+  }
 
   async function loadData() {
     try {
       const [sessionsJson, syncTimeJson, settingsJson] = await Promise.all([
-        AsyncStorage.getItem(SESSIONS_KEY),
-        AsyncStorage.getItem(LAST_SYNC_KEY),
-        AsyncStorage.getItem(SETTINGS_KEY),
+        AsyncStorage.getItem(STORAGE_KEYS.SESSIONS),
+        AsyncStorage.getItem(STORAGE_KEYS.LAST_SYNC),
+        AsyncStorage.getItem(STORAGE_KEYS.SETTINGS),
       ]);
       if (sessionsJson) setSessions(JSON.parse(sessionsJson));
       if (syncTimeJson) setLastSyncTime(JSON.parse(syncTimeJson));
@@ -101,72 +118,91 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
 
   async function recalcPending() {
     try {
-      const raw = await AsyncStorage.getItem(COORDINATES_KEY);
+      const raw = await AsyncStorage.getItem(STORAGE_KEYS.COORDINATES);
       const coords: Coordinate[] = raw ? JSON.parse(raw) : [];
-      const count = coords.filter((c) => !c.synced).length;
-      setPendingSync(count);
+      setPendingSync(coords.filter((c) => !c.synced).length);
     } catch (_) {}
   }
 
   const setDriverName = useCallback(async (name: string) => {
     setDriverNameState(name);
     try {
-      const raw = await AsyncStorage.getItem(SETTINGS_KEY);
+      const raw = await AsyncStorage.getItem(STORAGE_KEYS.SETTINGS);
       const s = raw ? JSON.parse(raw) : {};
       s.driverName = name;
-      await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+      await AsyncStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(s));
     } catch (_) {}
   }, []);
 
+  // Poll AsyncStorage for background task updates
+  function startPolling() {
+    if (pollInterval.current) return;
+    pollInterval.current = setInterval(async () => {
+      try {
+        const coordJson = await AsyncStorage.getItem(STORAGE_KEYS.LAST_BG_COORD);
+        if (coordJson) {
+          const coord: Coordinate = JSON.parse(coordJson);
+          setCurrentLocation(coord);
+        }
+        const sessId = activeSessionRef.current?.id;
+        if (sessId) {
+          const sessRaw = await AsyncStorage.getItem(STORAGE_KEYS.SESSIONS);
+          if (sessRaw) {
+            const list: Session[] = JSON.parse(sessRaw);
+            const updated = list.find((s) => s.id === sessId);
+            if (updated) {
+              setActiveSession((prev) =>
+                prev ? { ...prev, coordinateCount: updated.coordinateCount } : prev
+              );
+              setSessions(list);
+            }
+          }
+        }
+        await recalcPending();
+      } catch (_) {}
+    }, 3000);
+  }
+
+  function stopPolling() {
+    if (pollInterval.current) {
+      clearInterval(pollInterval.current);
+      pollInterval.current = null;
+    }
+  }
+
   const startTracking = useCallback(async () => {
     if (isTracking) return;
-    let permission: Location.PermissionStatus;
+
+    // Foreground permission
     if (Platform.OS !== "web") {
       const { status } = await Location.requestForegroundPermissionsAsync();
-      permission = status;
       if (status !== "granted") return;
     }
 
+    // Create session
     const session: Session = {
       id: generateId(),
       startTime: Date.now(),
       endTime: null,
       coordinateCount: 0,
       synced: false,
-      driverName: driverName,
+      driverName,
     };
 
-    const raw = await AsyncStorage.getItem(SESSIONS_KEY);
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.SESSIONS);
     const existing: Session[] = raw ? JSON.parse(raw) : [];
     const updated = [session, ...existing];
-    await AsyncStorage.setItem(SESSIONS_KEY, JSON.stringify(updated));
+    await AsyncStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(updated));
+    await AsyncStorage.setItem(STORAGE_KEYS.ACTIVE_SESSION, JSON.stringify(session));
+    await AsyncStorage.removeItem(STORAGE_KEYS.LAST_BG_COORD);
+
     setSessions(updated);
     setActiveSession(session);
     setIsTracking(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    if (Platform.OS !== "web") {
-      locationSubscription.current = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.High,
-          timeInterval: 5000,
-          distanceInterval: 10,
-        },
-        async (loc) => {
-          const coord: Coordinate = {
-            id: generateId(),
-            latitude: loc.coords.latitude,
-            longitude: loc.coords.longitude,
-            accuracy: loc.coords.accuracy,
-            timestamp: loc.timestamp,
-            sessionId: activeSessionRef.current?.id ?? session.id,
-            synced: false,
-          };
-          setCurrentLocation(coord);
-          await storeCoordinate(coord, activeSessionRef.current ?? session);
-        }
-      );
-    } else {
+    if (Platform.OS === "web") {
+      // Web: use browser geolocation
       const watchId = navigator.geolocation.watchPosition(
         async (pos) => {
           const coord: Coordinate = {
@@ -179,31 +215,89 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
             synced: false,
           };
           setCurrentLocation(coord);
-          await storeCoordinate(coord, activeSessionRef.current ?? session);
+          await storeCoordinate(coord);
         },
         undefined,
         { enableHighAccuracy: true }
       );
-      (locationSubscription.current as any) = { remove: () => navigator.geolocation.clearWatch(watchId) };
+      (fgSubscription.current as any) = {
+        remove: () => navigator.geolocation.clearWatch(watchId),
+      };
+      return;
     }
-  }, [isTracking, driverName]);
 
-  async function storeCoordinate(coord: Coordinate, session: Session) {
+    // Try background location first
+    let usedBackground = false;
     try {
-      const raw = await AsyncStorage.getItem(COORDINATES_KEY);
+      const { status: bgStatus } = await Location.requestBackgroundPermissionsAsync();
+      setHasBackgroundPermission(bgStatus === "granted");
+
+      if (bgStatus === "granted") {
+        const isTaskRegistered = await TaskManager.isTaskRegisteredAsync(LOCATION_TASK_NAME);
+        if (isTaskRegistered) {
+          await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
+        }
+        await Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, {
+          accuracy: Location.Accuracy.High,
+          timeInterval: 5000,
+          distanceInterval: 10,
+          showsBackgroundLocationIndicator: true,
+          foregroundService: {
+            notificationTitle: "TrackOps",
+            notificationBody: "Recording your route in the background",
+            notificationColor: "#3DD68C",
+          },
+        });
+        setBackgroundTracking(true);
+        usedBackground = true;
+        startPolling();
+      }
+    } catch (_) {}
+
+    // Always also start foreground watcher for live UI updates
+    if (!usedBackground || Platform.OS === "ios") {
+      // On iOS background tracking handles it; on Android add foreground too for UI
+      try {
+        fgSubscription.current = await Location.watchPositionAsync(
+          { accuracy: Location.Accuracy.High, timeInterval: 5000, distanceInterval: 10 },
+          async (loc) => {
+            const coord: Coordinate = {
+              id: generateId(),
+              latitude: loc.coords.latitude,
+              longitude: loc.coords.longitude,
+              accuracy: loc.coords.accuracy,
+              timestamp: loc.timestamp,
+              sessionId: activeSessionRef.current?.id ?? session.id,
+              synced: false,
+            };
+            setCurrentLocation(coord);
+            if (!backgroundTracking) {
+              await storeCoordinate(coord);
+            }
+          }
+        );
+      } catch (_) {}
+    }
+  }, [isTracking, driverName, backgroundTracking]);
+
+  async function storeCoordinate(coord: Coordinate) {
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEYS.COORDINATES);
       const existing: Coordinate[] = raw ? JSON.parse(raw) : [];
       existing.push(coord);
-      await AsyncStorage.setItem(COORDINATES_KEY, JSON.stringify(existing));
+      await AsyncStorage.setItem(STORAGE_KEYS.COORDINATES, JSON.stringify(existing));
 
-      const sessRaw = await AsyncStorage.getItem(SESSIONS_KEY);
+      const sessId = coord.sessionId;
+      const sessRaw = await AsyncStorage.getItem(STORAGE_KEYS.SESSIONS);
       const sessList: Session[] = sessRaw ? JSON.parse(sessRaw) : [];
-      const idx = sessList.findIndex((s) => s.id === session.id);
+      const idx = sessList.findIndex((s) => s.id === sessId);
       if (idx >= 0) {
-        sessList[idx].coordinateCount = (sessList[idx].coordinateCount || 0) + 1;
-        await AsyncStorage.setItem(SESSIONS_KEY, JSON.stringify(sessList));
+        sessList[idx].coordinateCount = existing.filter((c) => c.sessionId === sessId).length;
+        await AsyncStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(sessList));
         setSessions([...sessList]);
-        const updated = sessList[idx];
-        setActiveSession((prev) => prev ? { ...prev, coordinateCount: updated.coordinateCount } : prev);
+        setActiveSession((prev) =>
+          prev ? { ...prev, coordinateCount: sessList[idx].coordinateCount } : prev
+        );
       }
       await recalcPending();
     } catch (_) {}
@@ -211,19 +305,36 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
 
   const stopTracking = useCallback(async () => {
     if (!isTracking) return;
-    locationSubscription.current?.remove();
-    locationSubscription.current = null;
 
-    const sessRaw = await AsyncStorage.getItem(SESSIONS_KEY);
+    // Stop foreground watcher
+    fgSubscription.current?.remove();
+    fgSubscription.current = null;
+
+    // Stop background task
+    if (Platform.OS !== "web") {
+      try {
+        const isRegistered = await TaskManager.isTaskRegisteredAsync(LOCATION_TASK_NAME);
+        if (isRegistered) {
+          await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
+        }
+      } catch (_) {}
+    }
+
+    stopPolling();
+
+    // Finalize session
+    const sessRaw = await AsyncStorage.getItem(STORAGE_KEYS.SESSIONS);
     const sessList: Session[] = sessRaw ? JSON.parse(sessRaw) : [];
     const idx = sessList.findIndex((s) => s.id === activeSession?.id);
     if (idx >= 0) {
       sessList[idx].endTime = Date.now();
-      await AsyncStorage.setItem(SESSIONS_KEY, JSON.stringify(sessList));
+      await AsyncStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(sessList));
       setSessions([...sessList]);
     }
+    await AsyncStorage.removeItem(STORAGE_KEYS.ACTIVE_SESSION);
 
     setIsTracking(false);
+    setBackgroundTracking(false);
     setActiveSession(null);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
   }, [isTracking, activeSession]);
@@ -232,13 +343,11 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
     if (isSyncing) return;
     setIsSyncing(true);
     try {
-      const raw = await AsyncStorage.getItem(COORDINATES_KEY);
+      const raw = await AsyncStorage.getItem(STORAGE_KEYS.COORDINATES);
       const all: Coordinate[] = raw ? JSON.parse(raw) : [];
       const pending = all.filter((c) => !c.synced);
-      if (pending.length === 0) {
-        setIsSyncing(false);
-        return;
-      }
+      if (pending.length === 0) { setIsSyncing(false); return; }
+
       const response = await fetch(SERVER_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -246,20 +355,21 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
       });
       if (response.ok) {
         const ids = new Set(pending.map((c) => c.id));
-        const updated = all.map((c) => ids.has(c.id) ? { ...c, synced: true } : c);
-        await AsyncStorage.setItem(COORDINATES_KEY, JSON.stringify(updated));
+        const updatedCoords = all.map((c) => ids.has(c.id) ? { ...c, synced: true } : c);
+        await AsyncStorage.setItem(STORAGE_KEYS.COORDINATES, JSON.stringify(updatedCoords));
+
         const now = Date.now();
-        await AsyncStorage.setItem(LAST_SYNC_KEY, JSON.stringify(now));
+        await AsyncStorage.setItem(STORAGE_KEYS.LAST_SYNC, JSON.stringify(now));
         setLastSyncTime(now);
         setPendingSync(0);
 
-        const sessRaw = await AsyncStorage.getItem(SESSIONS_KEY);
+        const sessRaw = await AsyncStorage.getItem(STORAGE_KEYS.SESSIONS);
         const sessList: Session[] = sessRaw ? JSON.parse(sessRaw) : [];
-        const syncedSessionIds = new Set(pending.map((c) => c.sessionId));
+        const syncedIds = new Set(pending.map((c) => c.sessionId));
         const updatedSessions = sessList.map((s) =>
-          syncedSessionIds.has(s.id) && s.endTime ? { ...s, synced: true } : s
+          syncedIds.has(s.id) && s.endTime ? { ...s, synced: true } : s
         );
-        await AsyncStorage.setItem(SESSIONS_KEY, JSON.stringify(updatedSessions));
+        await AsyncStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(updatedSessions));
         setSessions(updatedSessions);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
@@ -270,14 +380,18 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
   }, [isSyncing]);
 
   const clearHistory = useCallback(async () => {
-    await AsyncStorage.multiRemove([SESSIONS_KEY, COORDINATES_KEY, LAST_SYNC_KEY]);
+    await AsyncStorage.multiRemove([
+      STORAGE_KEYS.SESSIONS,
+      STORAGE_KEYS.COORDINATES,
+      STORAGE_KEYS.LAST_SYNC,
+    ]);
     setSessions([]);
     setPendingSync(0);
     setLastSyncTime(null);
   }, []);
 
   const getSessionCoordinates = useCallback(async (sessionId: string): Promise<Coordinate[]> => {
-    const raw = await AsyncStorage.getItem(COORDINATES_KEY);
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.COORDINATES);
     const all: Coordinate[] = raw ? JSON.parse(raw) : [];
     return all.filter((c) => c.sessionId === sessionId);
   }, []);
@@ -286,6 +400,8 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
     <TrackingContext.Provider
       value={{
         isTracking,
+        backgroundTracking,
+        hasBackgroundPermission,
         activeSession,
         currentLocation,
         sessions,
